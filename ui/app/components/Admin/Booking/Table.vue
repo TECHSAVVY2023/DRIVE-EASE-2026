@@ -534,6 +534,7 @@ const formatStatus = (status: string) => {
         returned: 'Returned',
         completed: 'Completed',
         cancelled: 'Cancelled',
+        refunded: 'Refunded',
         overdue: 'Overdue'
     }
 
@@ -541,6 +542,10 @@ const formatStatus = (status: string) => {
 }
 
 function getBookingStatus(booking: Transaction) {
+    if (booking.status === 'cancelled' && booking.payment_status === 'refunded') {
+        return 'refunded'
+    }
+
     if (
         ['confirmed', 'picked_up'].includes(booking.status) &&
         new Date(booking.return_date) < new Date()
@@ -561,6 +566,7 @@ const statusClass = (status: string) => {
         completed: 'bg-green-500/10 text-green-400',
         rejected: 'bg-red-500/10 text-red-400',
         cancelled: 'bg-red-500/10 text-red-400',
+        refunded: 'bg-emerald-500/10 text-emerald-400',
         overdue: 'bg-red-500/10 text-red-400'
     }
 
