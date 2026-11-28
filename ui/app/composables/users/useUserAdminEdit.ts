@@ -133,7 +133,7 @@ export const useUserAdminEdit = () => {
         })
 
         try {
-            const idImageUrls = await Promise.all(idFiles.map(file => uploadFile(file)))
+            const idImageUrls = await Promise.all(idFiles.map(file => uploadFile(file, true)))
             const response = await updateUserAdmin(userReference, {
                 ...body,
                 ...(idImageUrls.length ? { id_images: { images: idImageUrls } } : {}),
@@ -206,7 +206,7 @@ export const useUserAdminEdit = () => {
         })
 
         try {
-            const idImageUrls = await Promise.all(idFiles.map(file => uploadFile(file)))
+            const idImageUrls = await Promise.all(idFiles.map(file => uploadFile(file, true)))
             const response = await createUserAdmin({
                 ...body,
                 id_images: { images: idImageUrls },

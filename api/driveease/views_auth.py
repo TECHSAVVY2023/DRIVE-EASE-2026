@@ -16,7 +16,12 @@ from django.contrib.auth import get_user_model
 from .utils.auth import is_authorized
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.views import TokenRefreshView
-from .models import FileUploadModel
+from .models import FileUploadModel, PrivateDocumentUpload
+from .private_documents import (
+    normalize_id_document_urls,
+    present_id_document_urls,
+    private_document_id,
+)
 from .utils.roles import get_account_role
 
 User = get_user_model()
@@ -263,7 +268,11 @@ class AuthMeView(APIView):
             "contact_number": user.contact_number,
             "address": user.address,
             "profile_picture": user.profile_picture,
-            "id_images": user.id_images,
+            "id_images": {
+                "images": present_id_document_urls(
+                    (user.id_images or {}).get("images", []), request
+                )
+            },
 
             "date_created": user.date_joined.isoformat(),
             "date_joined": user.date_joined.isoformat(),
@@ -316,6 +325,13 @@ class AuthMeView(APIView):
                 {"id_images": "A maximum of five ID documents is allowed."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        try:
+            submitted_images = normalize_id_document_urls(submitted_images, request.user)
+        except ValueError:
+            return Response(
+                {"id_images": "One or more ID documents are not accessible."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         user.id_images = {"images": submitted_images}
 
         deleted_images = list(data.get("deleted_images", []))
@@ -327,6 +343,15 @@ class AuthMeView(APIView):
             deleted_images.append(old_profile_picture)
 
         user.save()
+
+        private_upload_ids = {
+            upload_id
+            for image in deleted_images
+            if (upload_id := private_document_id(image)) is not None
+        }
+        for upload in PrivateDocumentUpload.objects.filter(pk__in=private_upload_ids):
+            upload.file.delete(save=False)
+            upload.delete()
 
         for upload in FileUploadModel.objects.exclude(file=""):
             if upload.file.url in deleted_images:

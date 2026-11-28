@@ -3,6 +3,7 @@ from django.db import models
 from django.utils import timezone
 
 from . import generate_booking_reference
+from ..fields import EncryptedCharField, EncryptedTextField
 
 
 class Booking(models.Model):
@@ -21,8 +22,8 @@ class Booking(models.Model):
     )
     pickup_date = models.DateTimeField()
     return_date = models.DateTimeField()
-    pickup_location = models.CharField(max_length=255, blank=True, null=True)
-    return_location = models.CharField(max_length=255, blank=True, null=True)
+    pickup_location = EncryptedCharField(max_length=1024, blank=True, null=True)
+    return_location = EncryptedCharField(max_length=1024, blank=True, null=True)
     daily_rate = models.DecimalField(max_digits=10, decimal_places=2)
     number_of_days = models.PositiveIntegerField()
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
@@ -35,7 +36,7 @@ class Booking(models.Model):
     returned_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
-    cancel_reason = models.TextField(blank=True)
+    cancel_reason = EncryptedTextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -114,10 +115,10 @@ class Refund(models.Model):
     paymongo_refund_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     reason = models.CharField(max_length=50, default='customer_cancellation')
-    customer_reason = models.TextField(blank=True)
-    admin_note = models.TextField(blank=True)
+    customer_reason = EncryptedTextField(blank=True)
+    admin_note = EncryptedTextField(blank=True)
     status = models.CharField(max_length=30, choices=REFUND_STATUS, default='pending_review')
-    failure_message = models.TextField(blank=True)
+    failure_message = EncryptedTextField(blank=True)
     paymongo_response = models.JSONField(default=dict, blank=True)
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

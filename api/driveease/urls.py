@@ -13,6 +13,8 @@ urlpatterns = [
     path('auth/logout/', views_auth.LogoutView.as_view(), name='auth-logout'),
 
     path("uploads/", views.FileUploadView.as_view(), name="file-upload"),
+    path("uploads/id-documents/", views.PrivateDocumentUploadView.as_view(), name="private-document-upload"),
+    path("uploads/id-documents/<int:upload_id>/", views.PrivateDocumentDownloadView.as_view(), name="private-document-download"),
 
     path('users/', views.AccountsListView.as_view(), name='accounts-list'),
     path('users/stats/', views.AccountsStatsView.as_view(), name='accounts-stats'),

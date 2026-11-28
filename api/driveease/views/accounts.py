@@ -11,7 +11,8 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..models import Accounts, AdminActivityLog, FileUploadModel
+from ..models import Accounts, AdminActivityLog, FileUploadModel, PrivateDocumentUpload
+from ..private_documents import private_document_id
 from ..pagination import AccountsPagination
 from ..utils.notifications import create_notification
 from ..utils.roles import (
@@ -37,6 +38,15 @@ def delete_account_uploads_from_storage(urls):
 
     if not urls_to_delete:
         return
+
+    private_upload_ids = {
+        upload_id
+        for url in urls_to_delete
+        if (upload_id := private_document_id(url)) is not None
+    }
+    for upload in PrivateDocumentUpload.objects.filter(pk__in=private_upload_ids):
+        upload.file.delete(save=False)
+        upload.delete()
 
     for upload in FileUploadModel.objects.exclude(file=""):
         try:
@@ -125,7 +135,7 @@ class AdminCreateAccountView(APIView):
 
     @transaction.atomic
     def post(self, request):
-        serializer = AdminCreateAccountSerializer(data=request.data)
+        serializer = AdminCreateAccountSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
 
         role = serializer.validated_data["role"]
@@ -150,7 +160,7 @@ class AdminCreateAccountView(APIView):
         return Response(
             {
                 "message": "User account created successfully.",
-                "user": AccountsSerializer(account).data,
+                "user": AccountsSerializer(account, context={"request": request}).data,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -295,6 +305,7 @@ class AdminEditAccountView(APIView):
             account,
             data=request.data,
             partial=True,
+            context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
 

@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from pathlib import Path
 from dotenv import load_dotenv
 from datetime import timedelta
+import base64
+import hashlib
 import os
 import dj_database_url
 
@@ -36,6 +38,12 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or os.getenv("AUTH_SECRET")
 
 if not SECRET_KEY:
     raise RuntimeError("DJANGO_SECRET_KEY must be configured")
+
+DATA_ENCRYPTION_KEY = os.getenv("DATA_ENCRYPTION_KEY")
+if not DATA_ENCRYPTION_KEY:
+    DATA_ENCRYPTION_KEY = base64.urlsafe_b64encode(
+        hashlib.sha256(SECRET_KEY.encode()).digest()
+    ).decode()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env_bool("DJANGO_DEBUG", False)
@@ -108,9 +116,8 @@ AWS_LOCATION = os.getenv("AWS_LOCATION", "www.driveease.com")
 AWS_S3_ENDPOINT_URL = os.getenv('AWS_S3_ENDPOINT_URL', 'https://sgp1.digitaloceanspaces.com') 
 AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'sgp1')
 UPLOAD_ENVIRONMENT = os.getenv("UPLOAD_ENVIRONMENT", "local").strip().lower()
-AWS_DEFAULT_ACL = 'public-read'
-AWS_QUERYSTRING_AUTH = False
 AWS_S3_FILE_OVERWRITE = False
+PRIVATE_DOCUMENT_URL_TTL = int(os.getenv("PRIVATE_DOCUMENT_URL_TTL", "600"))
 
 # PayMongo Payment Gateway
 PAYMONGO_SECRET_KEY = os.getenv('PAYMONGO_SECRET_KEY')

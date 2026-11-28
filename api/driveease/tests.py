@@ -1,10 +1,15 @@
 from django.urls import reverse
 from django.conf import settings
 from django.core.management import call_command
+from django.test import override_settings
 from django.utils import timezone
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
+import hashlib
+import hmac
+import json
+import time
 from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
@@ -20,12 +25,34 @@ from .models import (
     HomePageContent,
     Notification,
     Payment,
+    PrivateDocumentUpload,
     Refund,
 )
+from .private_documents import issue_private_document_url, normalize_id_document_urls, private_document_reference
 from .utils.notifications import (
     create_admin_notifications,
     create_due_car_availability_notifications,
 )
+
+
+PAYMONGO_WEBHOOK_TEST_SECRET = "test-paymongo-webhook-secret"
+
+
+def post_paymongo_webhook(client, payload):
+    raw_payload = json.dumps(payload, separators=(",", ":")).encode()
+    timestamp = str(int(time.time()))
+    signature = hmac.new(
+        PAYMONGO_WEBHOOK_TEST_SECRET.encode(),
+        timestamp.encode() + b"." + raw_payload,
+        hashlib.sha256,
+    ).hexdigest()
+    with override_settings(PAYMONGO_WEBHOOK_SECRET=PAYMONGO_WEBHOOK_TEST_SECRET):
+        return client.post(
+            reverse("paymongo-webhook"),
+            raw_payload,
+            content_type="application/json",
+            HTTP_PAYMONGO_SIGNATURE=f"t={timestamp},te={signature},li=",
+        )
 
 
 class PublicHomePageContentTests(APITestCase):
@@ -37,6 +64,103 @@ class PublicHomePageContentTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(HomePageContent.objects.count(), 1)
         self.assertEqual(response.data["hero_heading1"], "Drive Smart")
+
+
+class PrivateDocumentTests(APITestCase):
+    def setUp(self):
+        self.owner = Accounts.objects.create_user(
+            username="document-owner@example.com",
+            email="document-owner@example.com",
+            password="test-password",
+        )
+        self.other_user = Accounts.objects.create_user(
+            username="other-user@example.com",
+            email="other-user@example.com",
+            password="test-password",
+        )
+        self.upload = PrivateDocumentUpload.objects.create(
+            uploaded_by=self.owner,
+            file="app/test/uploads/document.jpg",
+        )
+
+    def test_private_document_link_requires_a_valid_signature(self):
+        url = reverse("private-document-download", kwargs={"upload_id": self.upload.pk})
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_owner_can_submit_its_signed_document_link(self):
+        url = issue_private_document_url(None, self.upload.pk)
+
+        result = normalize_id_document_urls([url], self.owner)
+
+        self.assertEqual(result, [private_document_reference(self.upload.pk)])
+
+    def test_unrelated_user_cannot_submit_private_document_link(self):
+        url = issue_private_document_url(None, self.upload.pk)
+
+        with self.assertRaises(ValueError):
+            normalize_id_document_urls([url], self.other_user)
+
+
+class EncryptedDataTests(APITestCase):
+    def test_sensitive_account_data_is_encrypted_in_the_database(self):
+        account = Accounts.objects.create_user(
+            username="encrypted@example.com",
+            email="encrypted@example.com",
+            password="test-password",
+            contact_number="09123456789",
+            address="Cebu City",
+            id_images={"images": ["private-document:99"]},
+        )
+
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT contact_number, address, id_images FROM driveease_accounts WHERE id = %s",
+                [account.pk],
+            )
+            stored_contact, stored_address, stored_images = cursor.fetchone()
+
+        self.assertNotIn("09123456789", stored_contact)
+        self.assertNotIn("Cebu City", stored_address)
+        self.assertNotIn("private-document:99", stored_images)
+
+        account.refresh_from_db()
+        self.assertEqual(account.contact_number, "09123456789")
+        self.assertEqual(account.address, "Cebu City")
+        self.assertEqual(account.id_images, {"images": ["private-document:99"]})
+
+
+class PayMongoWebhookSignatureTests(APITestCase):
+    def test_webhook_rejects_a_missing_signature(self):
+        with override_settings(PAYMONGO_WEBHOOK_SECRET=PAYMONGO_WEBHOOK_TEST_SECRET):
+            response = self.client.post(
+                reverse("paymongo-webhook"),
+                {"data": {}},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_webhook_rejects_a_signature_for_different_payload(self):
+        timestamp = str(int(time.time()))
+        signature = hmac.new(
+            PAYMONGO_WEBHOOK_TEST_SECRET.encode(),
+            timestamp.encode() + b".{}",
+            hashlib.sha256,
+        ).hexdigest()
+        with override_settings(PAYMONGO_WEBHOOK_SECRET=PAYMONGO_WEBHOOK_TEST_SECRET):
+            response = self.client.post(
+                reverse("paymongo-webhook"),
+                b'{"data":{}}',
+                content_type="application/json",
+                HTTP_PAYMONGO_SIGNATURE=f"t={timestamp},te={signature},li=",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class AdminActivityLogListTests(APITestCase):
@@ -1525,8 +1649,8 @@ class AdminNotificationTests(APITestCase):
         )
 
         with self.captureOnCommitCallbacks(execute=True):
-            response = self.client.post(
-                reverse("paymongo-webhook"),
+            response = post_paymongo_webhook(
+                self.client,
                 {
                     "data": {
                         "id": "evt_failed_payment_test",
@@ -1542,7 +1666,6 @@ class AdminNotificationTests(APITestCase):
                         },
                     }
                 },
-                format="json",
             )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -1646,8 +1769,8 @@ class AdminNotificationTests(APITestCase):
         )
 
         with self.captureOnCommitCallbacks(execute=True):
-            response = self.client.post(
-                reverse("paymongo-webhook"),
+            response = post_paymongo_webhook(
+                self.client,
                 {
                     "event_type": "send.webhook",
                     "data": {
@@ -1669,7 +1792,6 @@ class AdminNotificationTests(APITestCase):
                         },
                     },
                 },
-                format="json",
             )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -1842,8 +1964,8 @@ class RefundFlowTests(APITestCase):
         )
 
         with self.captureOnCommitCallbacks(execute=True):
-            response = self.client.post(
-                reverse("paymongo-webhook"),
+            response = post_paymongo_webhook(
+                self.client,
                 {
                     "data": {
                         "id": "evt_refund_success",
@@ -1861,7 +1983,6 @@ class RefundFlowTests(APITestCase):
                         },
                     }
                 },
-                format="json",
             )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)

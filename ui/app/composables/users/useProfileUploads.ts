@@ -131,7 +131,7 @@ export function useProfileUploads() {
                 const fd = new FormData()
                 fd.append('file', file)
 
-                const res = await apiFetch<{ url: string }>('/uploads/', {
+                const res = await apiFetch<{ url: string }>('/uploads/id-documents/', {
                     method: 'POST',
                     body: fd
                 })

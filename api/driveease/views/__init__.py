@@ -52,6 +52,8 @@ from .contacts import (
 
 from .uploads import (
     FileUploadView,
+    PrivateDocumentUploadView,
+    PrivateDocumentDownloadView,
 )
 
 from .bookings import (
@@ -147,6 +149,8 @@ __all__ = [
     'ContactDetailView',
     'SubmitToGmail',
     'FileUploadView',
+    'PrivateDocumentUploadView',
+    'PrivateDocumentDownloadView',
     'CreateBookingView',
     'TransactionListView',
     'TransactionDetailView',

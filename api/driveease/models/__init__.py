@@ -43,7 +43,7 @@ from .reviews import ReviewHelpful, Reviews
 from .bookings import Booking, Payment, Refund
 from .notifications import CarAvailabilityAlert, Notification
 from .logs import AdminActivityLog
-from .misc import ContactListModel, FileUploadModel
+from .misc import ContactListModel, FileUploadModel, PrivateDocumentUpload
 from .content import (
     HomePageContent,
     HomePageFAQ,
@@ -67,6 +67,7 @@ __all__ = [
     "ContactListModel",
     "Feature",
     "FileUploadModel",
+    "PrivateDocumentUpload",
     "HomePageContent",
     "HomePageFAQ",
     "HomePageFeaturedCar",

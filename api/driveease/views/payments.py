@@ -16,6 +16,9 @@ from decimal import Decimal
 import base64
 import traceback
 import requests
+import hashlib
+import hmac
+import time
 
 
 PAYMONGO_REFUND_STATUS_MAP = {
@@ -314,7 +317,6 @@ class CancelPayMongoPaymentView(APIView):
 
         return Response({"status": "cancelled"})
 
-
 class AdminIssueRefundView(APIView):
     permission_classes = [IsAdminUser]
 
@@ -479,12 +481,73 @@ class AdminIssueRefundView(APIView):
             status=status.HTTP_200_OK,
         )
 
+def verify_paymongo_signature(request):
+    webhook_secret = (getattr(settings, "PAYMONGO_WEBHOOK_SECRET", "") or "").strip()
+
+    if not webhook_secret:
+        return False
+
+    signature_header = (
+        request.headers.get("Paymongo-Signature")
+        or request.headers.get("X-Paymongo-Signature")
+    )
+
+    if not signature_header:
+        return False
+
+    try:
+        signature_parts = {}
+
+        for part in signature_header.split(","):
+            key, value = part.strip().split("=", 1)
+            signature_parts[key] = value
+
+        timestamp = signature_parts.get("t")
+
+        if not timestamp:
+            return False
+
+        if abs(time.time() - int(timestamp)) > getattr(
+            settings, "PAYMONGO_WEBHOOK_TOLERANCE_SECONDS", 300
+        ):
+            return False
+
+        signed_payload = timestamp.encode() + b"." + request.body
+
+        expected_signature = hmac.new(
+            webhook_secret.encode(),
+            signed_payload,
+            hashlib.sha256
+        ).hexdigest()
+
+        test_signature = signature_parts.get("te", "")
+        live_signature = signature_parts.get("li", "")
+
+        return (
+            bool(test_signature)
+            and hmac.compare_digest(expected_signature, test_signature)
+        ) or (
+            bool(live_signature)
+            and hmac.compare_digest(expected_signature, live_signature)
+        )
+
+    except (OverflowError, ValueError, TypeError):
+        return False
+
+
 class PayMongoWebhookView(APIView):
     # PayMongo calls this endpoint directly, so it cannot provide a user JWT.
     authentication_classes = []
     permission_classes = []
 
     def post(self, request):
+
+        if not verify_paymongo_signature(request):
+            return Response(
+                {"error": "Invalid webhook signature"},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
         try:
             event_data = request.data.get("data", {})
 

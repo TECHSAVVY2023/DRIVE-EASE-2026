@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from ..models import Accounts
+from ..private_documents import normalize_id_document_urls, present_id_document_urls
 from ..utils.roles import ACCOUNT_ROLES, ROLE_FLAGS, get_account_role
 
 
@@ -10,6 +11,7 @@ class AccountsSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
     rentals = serializers.IntegerField(read_only=True)
+    id_images = serializers.SerializerMethodField()
 
     class Meta:
         model = Accounts
@@ -24,6 +26,10 @@ class AccountsSerializer(serializers.ModelSerializer):
 
     def get_role(self, obj):
         return get_account_role(obj)
+
+    def get_id_images(self, obj):
+        images = (obj.id_images or {}).get("images", [])
+        return {"images": present_id_document_urls(images, self.context.get("request"))}
 
 
 class AdminCreateAccountSerializer(serializers.ModelSerializer):
@@ -78,7 +84,16 @@ class AdminCreateAccountSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Every ID document must contain a valid uploaded file URL."
             )
-        return {"images": validated_images}
+        try:
+            normalized_images = normalize_id_document_urls(
+                validated_images,
+                self.context["request"].user,
+            )
+        except (KeyError, ValueError):
+            raise serializers.ValidationError(
+                "One or more ID documents are not accessible."
+            )
+        return {"images": normalized_images}
 
     def create(self, validated_data):
         role = validated_data.pop("role")
@@ -205,7 +220,16 @@ class AdminEditAccountSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     "id_images": "A maximum of five ID documents is allowed."
                 })
-            attrs["id_images"] = {"images": validated_new_images}
+            try:
+                normalized_images = normalize_id_document_urls(
+                    validated_new_images,
+                    self.context["request"].user,
+                )
+            except (KeyError, ValueError):
+                raise serializers.ValidationError({
+                    "id_images": "One or more ID documents are not accessible."
+                })
+            attrs["id_images"] = {"images": normalized_images}
         return attrs
 
     def update(self, instance, validated_data):
