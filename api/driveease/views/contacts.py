@@ -1,87 +1,84 @@
 """Contacts API views."""
 
 from rest_framework.views import APIView
-from rest_framework.generics import ListAPIView
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenRefreshView
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
-from ..pagination import ( 
-    ReviewPagination, FleetPagination, TransactionPagination, 
-    NotificationPagination, AccountsPagination, AdminReviewPagination
-)
 from rest_framework.decorators import api_view, permission_classes
-from ..models import ContactListModel, Cars, Reviews, ReviewHelpful, FileUploadModel, Booking, Payment, Notification, Accounts, CarType, Feature
+from ..models import ContactListModel
 from ..serializers import ContactListSerializer
 from ..forms import ContactListForm
 from ..filter_options import get_filter_options
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.permissions import IsAdminUser
-from django.shortcuts import get_object_or_404
-from django.db import transaction
-from django.db.models import F
-from django.db.models import Exists, OuterRef
-from django.db.models.fields import capfirst
-from django.db.models import Avg, Count, Q, Sum
-from django.db.models import Case, When, Value, BooleanField
+from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
 from django.core import mail
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 from django.utils import timezone
 import traceback
-import requests
-import json
-import calendar
-from datetime import datetime, timedelta
-from ..serializers import (
-    ReviewSerializer, CarSerializer, FileUploadSerializer, BookingSerializer,
-    PaymentSerializer, TransactionSerializer, NotificationSerializer, AccountsSerializer,
-    CarCreateSerializer, CarTypeSerializer, FeatureSerializer, CarUpdateSerializer,
-    AdminReviewSerializer,
-)
+
 
 class ContactListView(APIView):
+  permission_classes = [IsAdminUser]
+
   def get(self, request, format=None):
-    obj = ContactListModel.objects.all()
-    serializer = ContactListSerializer(obj, many=True)
-    
-    return Response(serializer.data)
+      obj = ContactListModel.objects.all()
+      serializer = ContactListSerializer(obj, many=True)
+
+      return Response(serializer.data)
 
 
-@method_decorator(csrf_exempt, name='dispatch')
 class ContactCreateView(APIView):
+
+  def get_permissions(self):
+      if self.request.method == 'POST':
+          return [AllowAny()]
+
+      return [IsAdminUser()]
+
   def post(self, request):
-    form = ContactListForm(request.data)
+      form = ContactListForm(request.data)
 
-    if form.is_valid():
-      obj = form.save(commit=False)
-      obj.save()
+      if form.is_valid():
+          obj = form.save()
+          return Response(
+              {'status': 'created'},
+              status=status.HTTP_201_CREATED
+          )
 
-      return Response({'status':'created'})
-    else:
-      return Response({'status':'errors', 'errors': form.errors})
-  
+      return Response(
+          {'status': 'errors', 'errors': form.errors},
+          status=status.HTTP_400_BAD_REQUEST
+      )
+
   def put(self, request, pk):
-    obj = ContactListModel.objects.get(pk=pk)
-    form = ContactListForm(request.data, instance=obj)
-    form.save()
+      obj = get_object_or_404(ContactListModel, pk=pk)
+      form = ContactListForm(request.data, instance=obj)
 
-    return Response({'status': 'updated'})
+      if form.is_valid():
+          form.save()
+          return Response({'status': 'updated'})
+
+      return Response(
+          {'status': 'errors', 'errors': form.errors},
+          status=status.HTTP_400_BAD_REQUEST
+      )
 
   def delete(self, request, pk):
-    obj = ContactListModel.objects.get(pk=pk)
-    obj.delete()
+      obj = get_object_or_404(ContactListModel, pk=pk)
+      obj.delete()
 
-    return Response({'status': 'deleted'})
-
+      return Response({'status': 'deleted'})
 
 class ContactDetailView(APIView):
-  def get(self, request, pk, format=None):
-    obj = ContactListModel.objects.get(pk=pk)
-    serializer = ContactListSerializer(obj)
+  permission_classes = [IsAdminUser]
 
-    return Response(serializer.data)
+  def get(self, request, pk, format=None):
+      obj = get_object_or_404(ContactListModel, pk=pk)
+      serializer = ContactListSerializer(obj)
+
+      return Response(serializer.data)
 
 
 @method_decorator(csrf_exempt, name='dispatch')
