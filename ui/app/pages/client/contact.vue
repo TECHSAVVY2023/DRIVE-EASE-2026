@@ -86,7 +86,8 @@ const toastType = ref("success")
 
 const { $swal } = useNuxtApp()
 
-const serverIP = "http://127.0.0.1:8000"
+// const serverIP = "http://127.0.0.1:8000"
+const serverIP = "https://driveease.techsavvies.space"
 
 const submitForm = async () => {
     loading.value = true
