@@ -5,7 +5,6 @@
         rel="noopener noreferrer"
         class="group flex items-center gap-3 bg-[#0f0f0f] border border-white/10 hover:border-[#C1121F] rounded-lg px-3 py-2 transition-colors cursor-pointer"
     >
-        <!-- Icon -->
         <div
             class="flex-shrink-0 flex items-center justify-center w-13 h-10 rounded bg-[#1a1a1a] text-white/30 group-hover:text-[#C1121F] transition-colors"
         >
@@ -25,18 +24,15 @@
             </svg>
         </div>
 
-        <!-- Info -->
         <div class="flex-1 min-w-0">
             <p class="text-white text-xs font-medium group-hover:text-[#C1121F] transition-colors">
                 ID {{ props.index + 1 }}
             </p>
-
             <p class="text-white/40 text-xs mt-0.5">
-                {{ getExtension(props.url) }} · Tap to open
+                Secure document &middot; Tap to open
             </p>
         </div>
 
-        <!-- Arrow -->
         <svg
             class="w-3.5 h-3.5 text-white/20 group-hover:text-[#C1121F] transition-colors flex-shrink-0"
             fill="none"
@@ -57,10 +53,4 @@ const props = defineProps<{
     url: string
     index: number
 }>()
-
-const getExtension = (url: string) => {
-  const path = url.split('?')[0] ?? ''
-  const match = path.split('.').pop()
-  return match ? match.toUpperCase() : 'FILE'
-}
 </script>
