@@ -43,6 +43,7 @@
                         class="
                             px-8 py-4 rounded-[10px]
                             bg-[#C1121F] hover:bg-[#9B0E18]
+                            btn-glow-red
                             text-sm text-white font-[poppins]
                             transition-colors duration-250
                         "

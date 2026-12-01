@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Driveease API</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --red: #C1121F;
+            --red-dark: #9B0E18;
+            --charcoal: #0d0d0e;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Poppins', Arial, sans-serif;
+            color: #f1f1f1;
+            background-color: var(--charcoal);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ---------- top bar ---------- */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 40px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .brand {
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+        }
+        .brand em {
+            font-style: normal;
+            color: var(--red);
+        }
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.08em;
+            color: #a1a1aa;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 999px;
+            padding: 7px 16px;
+            background: rgba(255, 255, 255, 0.03);
+        }
+        .status .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #4ade80;
+            box-shadow: 0 0 8px rgba(74, 222, 128, 0.8);
+        }
+        .status b { color: #f1f1f1; font-weight: 600; }
+
+        /* ---------- hero ---------- */
+        .hero {
+            position: relative;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 80px 24px;
+        }
+        .hero::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+                repeating-linear-gradient(
+                    135deg,
+                    transparent 0,
+                    transparent 72px,
+                    rgba(255, 255, 255, 0.014) 72px,
+                    rgba(255, 255, 255, 0.014) 73px
+                ),
+                radial-gradient(ellipse 60% 50% at 50% 0%, rgba(193, 18, 31, 0.12) 0%, transparent 70%);
+            background-size: 46px 46px, 46px 46px, auto, auto;
+        }
+        .slash {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 24%;
+            height: 100%;
+            background: var(--red);
+        }
+        .slash::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image: repeating-linear-gradient(
+                135deg,
+                transparent 0,
+                transparent 28px,
+                rgba(0, 0, 0, 0.05) 28px,
+                rgba(0, 0, 0, 0.05) 30px
+            );
+        }
+        .slash-glow {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 36%;
+            height: 100%;
+            background: radial-gradient(ellipse at 75% 45%, rgba(193, 18, 31, 0.5) 0%, transparent 65%);
+            filter: blur(40px);
+        }
+        .hero-inner {
+            position: relative;
+            z-index: 2;
+            max-width: 720px;
+            text-align: center;
+        }
+        .eyebrow {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            color: var(--red);
+            margin-bottom: 28px;
+        }
+        h1 {
+            margin: 0 0 20px;
+            font-size: clamp(44px, 9vw, 88px);
+            font-weight: 800;
+            line-height: 0.95;
+            letter-spacing: -0.03em;
+            text-transform: uppercase;
+        }
+        h1 .outline { color: #fff; }
+        h1 .solid { color: var(--red); }
+        .subtitle {
+            max-width: 480px;
+            margin: 0 auto 40px;
+            color: #a1a1aa;
+            font-size: 15px;
+            font-weight: 300;
+            line-height: 1.8;
+        }
+        .actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+        .btn {
+            display: inline-block;
+            padding: 15px 34px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 200ms ease;
+        }
+        .btn:hover { transform: translateY(-2px); }
+        .btn-primary {
+            background: var(--red);
+            color: #fff;
+            box-shadow: 0 12px 30px rgba(193, 18, 31, 0.3);
+        }
+        .btn-primary:hover { background: var(--red-dark); }
+        .btn-ghost {
+            background: rgba(255, 255, 255, 0.04);
+            color: #f1f1f1;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            backdrop-filter: blur(4px);
+        }
+        .btn-ghost:hover {
+            border-color: rgba(255, 255, 255, 0.45);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        /* ---------- footer ---------- */
+        footer {
+            position: relative;
+            z-index: 2;
+            border-top: 1px solid rgba(255, 255, 255, 0.07);
+            padding: 24px 40px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            color: #52525b;
+        }
+        footer .foot-red { color: var(--red); font-weight: 600; }
+
+        @media (max-width: 767px) {
+            .slash, .slash-glow { display: none; }
+            .topbar, footer { padding-left: 20px; padding-right: 20px; }
+            footer { flex-direction: column; gap: 6px; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div class="brand">Drive<em>ease</em> API</div>
+        <div class="status"><span class="dot"></span><b>v1</b>&nbsp;·&nbsp;operational</div>
+    </div>
+
+    <div class="hero">
+        <div class="slash-glow" aria-hidden="true"></div>
+        <div class="slash" aria-hidden="true"></div>
+        <div class="hero-inner">
+            <div class="eyebrow">Backend services</div>
+            <h1>
+                <span class="outline">Driveease</span><br>
+                <span class="solid">API</span>
+            </h1>
+            <p class="subtitle">
+                Auth, fleet, bookings, payments, and analytics —
+                the engine behind the Driveease car rental platform.
+            </p>
+            <div class="actions">
+                <a class="btn btn-primary" href="https://driveease.techsavvies.space">Visit Drive Ease</a>
+                <a class="btn btn-ghost" href="/admin/">Django Admin</a>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <span>Driveease API &mdash; Django backend</span>
+    </footer>
+</body>
+</html>

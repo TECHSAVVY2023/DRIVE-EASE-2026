@@ -89,7 +89,8 @@
                                 px-8 py-4 mt-4 mb-8
                                 text-sm font-semibold text-white
 
-                                bg-[#C1121F] hover:bg-[#9B0E18] 
+                                bg-[#C1121F] hover:bg-[#9B0E18]
+                                btn-glow-red
                                 transition-colors duration-200
                             "
                         >

@@ -1,10 +1,13 @@
 
 from django.urls import path
+from django.views.generic import TemplateView
 from . import views_auth
 from . import views
 
 urlpatterns = [
     # Auth endpoints
+    path('', TemplateView.as_view(template_name='api_landing.html'), name='api-landing'),
+
     path('auth/google/', views_auth.GoogleLoginView.as_view(), name='auth-google'),
     path('auth/google/callback/', views_auth.GoogleCallbackView.as_view(), name='auth-google-callback'),
     path('auth/me/', views_auth.AuthMeView.as_view(), name='auth-me'),

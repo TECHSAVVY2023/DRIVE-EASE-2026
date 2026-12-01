@@ -16,8 +16,13 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
+from django.shortcuts import render
+
+def api_landing_page(request):
+    return render(request, 'api_landing.html')
 
 urlpatterns = [
+    path('', api_landing_page, name='api-landing'),
     path('api/driveease/', include('driveease.urls')),
     path('admin/', admin.site.urls),
 ]

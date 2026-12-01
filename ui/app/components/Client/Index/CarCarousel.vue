@@ -71,7 +71,7 @@
 
             <button
                 type="button"
-                class="mt-6 rounded bg-[#C1121F] px-8 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#9B0E18]"
+                class="btn-glow-red mt-6 rounded bg-[#C1121F] px-8 py-3 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#9B0E18]"
                 @click="router.push('/client/fleet')"
             >
                 View all cars
