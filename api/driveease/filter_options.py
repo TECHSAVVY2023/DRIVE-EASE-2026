@@ -1,9 +1,18 @@
 from django.db.models import Count
+from django.core.cache import cache
 
 from .models import Cars
 
 
+FILTER_OPTIONS_CACHE_KEY = "driveease:fleet:filter-options"
+FILTER_OPTIONS_CACHE_TTL = 120
+
+
 def get_filter_options():
+    cached_options = cache.get(FILTER_OPTIONS_CACHE_KEY)
+    if cached_options is not None:
+        return cached_options
+
     categories = (
         Cars.objects
         .values("car_type", "car_type__name")
@@ -40,7 +49,7 @@ def get_filter_options():
         .order_by("features__name")
     )
 
-    return {
+    options = {
         "categories": [
             {
                 "id": item["car_type"],
@@ -83,4 +92,13 @@ def get_filter_options():
         ],
     }
 
-    
+    cache.set(
+        FILTER_OPTIONS_CACHE_KEY,
+        options,
+        timeout=FILTER_OPTIONS_CACHE_TTL,
+    )
+    return options
+
+
+def clear_filter_options_cache():
+    cache.delete(FILTER_OPTIONS_CACHE_KEY)

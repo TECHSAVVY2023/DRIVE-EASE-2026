@@ -3,6 +3,7 @@
 from datetime import datetime, time, timedelta
 
 from django.db import transaction
+from django.core.cache import cache
 from django.db.models import Count
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -23,6 +24,10 @@ from ..utils.notifications import (
     create_due_car_availability_notifications,
 )
 from ..utils.booking_availability import booking_conflicts_with_period
+from ..utils.response_cache import (
+    BOOKING_RESPONSE_CACHE_TTL,
+    booking_response_cache_key,
+)
 from ..utils.refunds import create_pending_refund
 
 
@@ -45,6 +50,16 @@ CUSTOMER_CANCELLABLE_STATUSES = {
     "pending_approval",
     "confirmed",
 }
+
+
+def _cache_booking_response(cache_key, response):
+    cache.set(
+        cache_key,
+        response.data,
+        timeout=BOOKING_RESPONSE_CACHE_TTL,
+    )
+    return response
+
 
 # A status can stay unchanged while an admin edits other booking details.
 # All other changes must follow the actual rental lifecycle.
@@ -196,26 +211,41 @@ class TransactionListView(ListAPIView):
         return queryset
 
     def list(self, request, *args, **kwargs):
+        cache_key = booking_response_cache_key("customer-list", request)
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         queryset = self.get_queryset()
 
         page = self.paginate_queryset(queryset)
 
         if page is not None:
             serializer = self.get_serializer(page, many=True)
-            return self.get_paginated_response(serializer.data)
+            response = self.get_paginated_response(serializer.data)
+            return _cache_booking_response(cache_key, response)
 
         serializer = self.get_serializer(queryset, many=True)
 
-        return Response({
+        response = Response({
             "count": queryset.count(),
             "results": serializer.data,
         })
+        return _cache_booking_response(cache_key, response)
 
 
 class TransactionDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, booking_reference):
+        cache_key = booking_response_cache_key(
+            f"customer-detail-{booking_reference}",
+            request,
+        )
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         try:
             booking = (
                 Booking.objects
@@ -234,8 +264,7 @@ class TransactionDetailView(APIView):
             )
 
         serializer = TransactionSerializer(booking)
-
-        return Response(serializer.data)
+        return _cache_booking_response(cache_key, Response(serializer.data))
 
 
 class ClientCancelBookingView(APIView):
@@ -450,12 +479,26 @@ class AdminBookingListView(ListAPIView):
 
         return queryset
 
+    def list(self, request, *args, **kwargs):
+        cache_key = booking_response_cache_key("admin-list", request)
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
+        response = super().list(request, *args, **kwargs)
+        return _cache_booking_response(cache_key, response)
+
 
 
 class AdminBookingStatsView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
+        cache_key = booking_response_cache_key("admin-stats", request)
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         bookings = Booking.objects.all()
 
         total = bookings.count()
@@ -512,7 +555,7 @@ class AdminBookingStatsView(APIView):
 
         stats["status_distribution"] = distribution
 
-        return Response(stats)
+        return _cache_booking_response(cache_key, Response(stats))
 
 class AdminCreateBookingView(APIView):
     permission_classes = [IsAdminUser]

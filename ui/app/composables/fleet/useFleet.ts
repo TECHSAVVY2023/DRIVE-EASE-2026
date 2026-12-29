@@ -1,7 +1,7 @@
 import type { FleetResponse, FleetStatsResponse } from '~/utils/types/fleet'
 
 const fleetCacheExpiresAt: Record<string, number> = {}
-const FLEET_CACHE_TTL_MS = 60 * 1000
+const FLEET_CACHE_TTL_MS = 15 * 1000
 
 const FleetCache: Record<string, FleetResponse> = {}
 const FleetRequests = new Map<string, Promise<FleetResponse>>()

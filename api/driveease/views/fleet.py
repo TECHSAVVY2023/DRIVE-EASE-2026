@@ -1,6 +1,7 @@
 """Fleet API views."""
 
 from django.db import transaction
+from django.core.cache import cache
 from django.db.models import (
     Case,
     Count,
@@ -34,6 +35,19 @@ from ..serializers import (
     CarUpdateSerializer,
     FeatureSerializer,
 )
+from ..utils.response_cache import (
+    FLEET_RESPONSE_CACHE_TTL,
+    fleet_response_cache_key,
+)
+
+
+def _cache_fleet_response(cache_key, response):
+    cache.set(
+        cache_key,
+        response.data,
+        timeout=FLEET_RESPONSE_CACHE_TTL,
+    )
+    return response
 
 
 def delete_car_uploads_from_storage(urls):
@@ -53,9 +67,14 @@ def delete_car_uploads_from_storage(urls):
 
 class CarListView(APIView):
     def get(self, request):
+        cache_key = fleet_response_cache_key("all-cars", request)
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         cars = Cars.objects.all()
         serializer = CarSerializer(cars, many=True)
-        return Response(serializer.data)
+        return _cache_fleet_response(cache_key, Response(serializer.data))
 
 
 class FleetListView(ListAPIView):
@@ -239,6 +258,11 @@ class FleetListView(ListAPIView):
         return queryset
 
     def list(self, request, *args, **kwargs):
+        cache_key = fleet_response_cache_key("fleet-list", request)
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         queryset = self.get_queryset()
 
         page = self.paginate_queryset(queryset)
@@ -250,26 +274,43 @@ class FleetListView(ListAPIView):
 
             paginated_response.data["filters"] = get_filter_options()
 
-            return paginated_response
+            return _cache_fleet_response(cache_key, paginated_response)
 
         serializer = self.get_serializer(queryset, many=True)
 
-        return Response({
+        response = Response({
             "count": queryset.count(),
             "results": serializer.data,
             "filters": get_filter_options(),
         })
+        return _cache_fleet_response(cache_key, response)
 
 
 class CarDetailView(APIView):
     def get(self, request, car_reference):
+        cache_key = fleet_response_cache_key(
+            f"car-detail-{car_reference}",
+            request,
+        )
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         car = Cars.objects.get(car_reference=car_reference)
         serializer = CarSerializer(car)
-        return Response(serializer.data)
+        return _cache_fleet_response(cache_key, Response(serializer.data))
 
 
 class SimilarCarListView(APIView):
     def get(self, request, car_reference):
+        cache_key = fleet_response_cache_key(
+            f"similar-cars-{car_reference}",
+            request,
+        )
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         car = get_object_or_404(
             Cars.objects.select_related("car_type"),
             car_reference=car_reference,
@@ -301,7 +342,8 @@ class SimilarCarListView(APIView):
             .order_by("type_rank", "price_difference", "brand", "model")[:3]
         )
 
-        return Response(CarSerializer(similar_cars, many=True).data)
+        response = Response(CarSerializer(similar_cars, many=True).data)
+        return _cache_fleet_response(cache_key, response)
 
 
 class FleetStatsView(APIView):
@@ -386,15 +428,24 @@ class CarTypeListView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        car_types = CarType.objects.all()
-        serializer = CarTypeSerializer(car_types, many=True)
-        return Response(serializer.data)
+        cache_key = "driveease:car-types"
+        cached_car_types = cache.get(cache_key)
+
+        if cached_car_types is None:
+            car_types = CarType.objects.all()
+            cached_car_types = list(
+                CarTypeSerializer(car_types, many=True).data
+            )
+            cache.set(cache_key, cached_car_types, timeout=120)
+
+        return Response(cached_car_types)
 
     def post(self, request):
         serializer = CarTypeSerializer(data=request.data)
 
         if serializer.is_valid():
             serializer.save()
+            cache.delete("driveease:car-types")
             return Response(
                 serializer.data,
                 status=status.HTTP_201_CREATED
@@ -410,15 +461,24 @@ class FeatureListCreateView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        features = Feature.objects.all()
-        serializer = FeatureSerializer(features, many=True)
-        return Response(serializer.data)
+        cache_key = "driveease:features"
+        cached_features = cache.get(cache_key)
+
+        if cached_features is None:
+            features = Feature.objects.all()
+            cached_features = list(
+                FeatureSerializer(features, many=True).data
+            )
+            cache.set(cache_key, cached_features, timeout=120)
+
+        return Response(cached_features)
 
     def post(self, request):
         serializer = FeatureSerializer(data=request.data)
 
         if serializer.is_valid():
             serializer.save()
+            cache.delete("driveease:features")
             return Response(
                 serializer.data,
                 status=status.HTTP_201_CREATED

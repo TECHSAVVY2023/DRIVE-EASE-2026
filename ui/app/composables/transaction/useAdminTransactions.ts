@@ -1,12 +1,7 @@
 import type { TransactionResponse, BookingStatsResponse, BookingForm, Transaction } from "~/utils/types/booking"
 import { API_ENDPOINTS } from '~/utils/api/api'
 
-const TRANSACTION_CACHE_TTL_MS = 60 * 1000
-
-// Admin booking cache
-const AdminBookingCache: Record<string, TransactionResponse> = {}
 const AdminBookingRequests = new Map<string, Promise<TransactionResponse>>()
-const adminBookingCacheExpiresAt: Record<string, number> = {}
 
 export const useAdminTransactions = () => {
 
@@ -36,19 +31,6 @@ export const useAdminTransactions = () => {
             `-status-${status ?? "all"}` +
             `-rental-period-${rental_period ?? "all"}` +
             `-sort-${sort ?? "newest"}`
-
-        const now = Date.now()
-        const expiresAt = adminBookingCacheExpiresAt[cacheKey]
-
-        // Cache
-        if (
-            !force &&
-            cacheKey in AdminBookingCache &&
-            expiresAt &&
-            now < expiresAt
-        ) {
-            return AdminBookingCache[cacheKey]!
-        }
 
         // Prevent duplicate requests
         const existingRequest = AdminBookingRequests.get(cacheKey)
@@ -80,15 +62,6 @@ export const useAdminTransactions = () => {
         const request = apiFetch<TransactionResponse>(
             `/admin/bookings/?${params.toString()}`
         )
-            .then((data) => {
-
-                AdminBookingCache[cacheKey] = data
-
-                adminBookingCacheExpiresAt[cacheKey] =
-                    Date.now() + TRANSACTION_CACHE_TTL_MS
-
-                return data
-            })
             .finally(() => {
                 AdminBookingRequests.delete(cacheKey)
             })
@@ -133,10 +106,6 @@ export const useAdminTransactions = () => {
             }
         )
 
-        for (const key in AdminBookingCache) {
-            delete AdminBookingCache[key]
-            delete adminBookingCacheExpiresAt[key]
-        }
     }
 
     const issueRefund = async (
@@ -150,11 +119,6 @@ export const useAdminTransactions = () => {
                 body: { note },
             },
         )
-
-        for (const key in AdminBookingCache) {
-            delete AdminBookingCache[key]
-            delete adminBookingCacheExpiresAt[key]
-        }
 
         return response
     }

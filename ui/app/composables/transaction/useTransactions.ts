@@ -1,11 +1,6 @@
 import type { TransactionResponse, Transaction } from "~/utils/types/booking"
 
-const transactionCacheExpiresAt: Record<string, number> = {}
-const TRANSACTION_CACHE_TTL_MS = 60 * 1000
-
-const TransactionCache: Record<string, TransactionResponse> = {}
 const TransactionRequests = new Map<string, Promise<TransactionResponse>>()
-const TransactionDetailCache: Record<string, Transaction> = {}
 const TransactionDetailRequests = new Map<string, Promise<Transaction>>()
 
 export const useTransactions = () => {
@@ -33,19 +28,6 @@ export const useTransactions = () => {
             `-status-${status ?? "all"}` +
             `-sort-${sort ?? "newest"}`
 
-        const now = Date.now()
-
-        const expiresAt = transactionCacheExpiresAt[cacheKey]
-
-        if (
-            !force &&
-            cacheKey in TransactionCache &&
-            expiresAt &&
-            now < expiresAt
-        ) {
-            return TransactionCache[cacheKey]!
-        }
-
         const existingRequest = TransactionRequests.get(cacheKey)
 
         if (!force && existingRequest) {
@@ -63,13 +45,6 @@ export const useTransactions = () => {
         const request = apiFetch<TransactionResponse>(
             `/bookings/?${params.toString()}`
         )
-            .then((data) => {
-                TransactionCache[cacheKey] = data
-                transactionCacheExpiresAt[cacheKey] =
-                    Date.now() + TRANSACTION_CACHE_TTL_MS
-
-                return data
-            })
             .finally(() => {
                 TransactionRequests.delete(cacheKey)
             })
@@ -86,18 +61,6 @@ export const useTransactions = () => {
 
         const cacheKey = `transaction-detail-${bookingReference}`
 
-        const now = Date.now()
-        const expiresAt = transactionCacheExpiresAt[cacheKey]
-
-        if (
-            !force &&
-            cacheKey in TransactionDetailCache && //
-            expiresAt &&
-            now < expiresAt
-        ) {
-            return TransactionDetailCache[cacheKey]! //
-        }
-
         const existingRequest = TransactionDetailRequests.get(cacheKey)
 
         if (!force && existingRequest) {
@@ -107,13 +70,6 @@ export const useTransactions = () => {
         const request = apiFetch<Transaction>(
             `/bookings/${bookingReference}/`
         )
-            .then((data) => {
-                TransactionDetailCache[cacheKey] = data //
-                transactionCacheExpiresAt[cacheKey] =
-                    Date.now() + TRANSACTION_CACHE_TTL_MS
-
-                return data
-            })
             .finally(() => {
                 TransactionDetailRequests.delete(cacheKey)
             })
@@ -134,14 +90,6 @@ export const useTransactions = () => {
                 body: { reason },
             }
         )
-
-        delete TransactionDetailCache[`transaction-detail-${bookingReference}`]
-        delete transactionCacheExpiresAt[`transaction-detail-${bookingReference}`]
-
-        Object.keys(TransactionCache).forEach(key => {
-            delete TransactionCache[key]
-            delete transactionCacheExpiresAt[key]
-        })
 
         return booking
     }

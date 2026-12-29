@@ -40,6 +40,17 @@ from ..serializers import (
 )
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
+from django.core.cache import cache
+from ..utils.response_cache import (
+    PUBLIC_RESPONSE_CACHE_TTL,
+    invalidate_public_content_response,
+    public_content_cache_key,
+)
+
+
+PUBLIC_HOME_CONTENT_PAGE = "home"
+PUBLIC_ABOUT_CONTENT_PAGE = "about"
+PUBLIC_CONTACT_CONTENT_PAGE = "contact"
 
 
 def delete_uploaded_file(upload_id):
@@ -73,6 +84,20 @@ class HomePageContentObjectMixin:
 
 class PublicHomePageContentView(HomePageContentObjectMixin, RetrieveAPIView):
     permission_classes = [AllowAny]
+
+    def retrieve(self, request, *args, **kwargs):
+        cache_key = public_content_cache_key(PUBLIC_HOME_CONTENT_PAGE)
+        cached_content = cache.get(cache_key)
+        if cached_content is not None:
+            return Response(cached_content)
+
+        response = super().retrieve(request, *args, **kwargs)
+        cache.set(
+            cache_key,
+            response.data,
+            timeout=PUBLIC_RESPONSE_CACHE_TTL,
+        )
+        return response
 
 class HomePageContentUpdateView(APIView):
     permission_classes = [IsAdminUser]
@@ -271,6 +296,10 @@ class HomePageContentUpdateView(APIView):
             target_id=str(content.content_reference),
         )
 
+        transaction.on_commit(
+            lambda: invalidate_public_content_response(PUBLIC_HOME_CONTENT_PAGE)
+        )
+
         return Response(
             serializer.data,
             status=status.HTTP_200_OK,
@@ -285,6 +314,21 @@ class HomePageChildMixin:
     def perform_create(self, serializer):
         homepage = HomePageContent.objects.get(pk=1)
         serializer.save(homepage=homepage)
+        transaction.on_commit(
+            lambda: invalidate_public_content_response(PUBLIC_HOME_CONTENT_PAGE)
+        )
+
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        transaction.on_commit(
+            lambda: invalidate_public_content_response(PUBLIC_HOME_CONTENT_PAGE)
+        )
+
+    def perform_destroy(self, instance):
+        super().perform_destroy(instance)
+        transaction.on_commit(
+            lambda: invalidate_public_content_response(PUBLIC_HOME_CONTENT_PAGE)
+        )
 
 # Featured Cars
 class FeaturedCarListCreateView(
@@ -350,6 +394,20 @@ class AboutUsPageContentObjectMixin():
 
 class PublicAboutUsContentView(AboutUsPageContentObjectMixin, RetrieveAPIView):
     permission_classes = [AllowAny]
+
+    def retrieve(self, request, *args, **kwargs):
+        cache_key = public_content_cache_key(PUBLIC_ABOUT_CONTENT_PAGE)
+        cached_content = cache.get(cache_key)
+        if cached_content is not None:
+            return Response(cached_content)
+
+        response = super().retrieve(request, *args, **kwargs)
+        cache.set(
+            cache_key,
+            response.data,
+            timeout=PUBLIC_RESPONSE_CACHE_TTL,
+        )
+        return response
 
 
 class AboutTeamUserOptionsView(ListAPIView):
@@ -499,6 +557,9 @@ class AboutUsContentUpdateView(
             target_type="about_content",
             target_id=str(content.content_reference),
         )
+        transaction.on_commit(
+            lambda: invalidate_public_content_response(PUBLIC_ABOUT_CONTENT_PAGE)
+        )
         return Response(AboutUsSerializer(content).data)
 
 
@@ -543,6 +604,20 @@ class ContactPageContentObjectMixin:
 class PublicContactPageContentView(ContactPageContentObjectMixin, RetrieveAPIView):
     permission_classes = [AllowAny]
 
+    def retrieve(self, request, *args, **kwargs):
+        cache_key = public_content_cache_key(PUBLIC_CONTACT_CONTENT_PAGE)
+        cached_content = cache.get(cache_key)
+        if cached_content is not None:
+            return Response(cached_content)
+
+        response = super().retrieve(request, *args, **kwargs)
+        cache.set(
+            cache_key,
+            response.data,
+            timeout=PUBLIC_RESPONSE_CACHE_TTL,
+        )
+        return response
+
 
 class ContactPageContentUpdateView(
     RelatedContentUpdateMixin,
@@ -583,5 +658,8 @@ class ContactPageContentUpdateView(
             description="Updated Contact page content.",
             target_type="contact_content",
             target_id=str(content.content_reference),
+        )
+        transaction.on_commit(
+            lambda: invalidate_public_content_response(PUBLIC_CONTACT_CONTENT_PAGE)
         )
         return Response(ContactPageContentSerializer(content).data)

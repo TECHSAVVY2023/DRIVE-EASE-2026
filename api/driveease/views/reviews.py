@@ -1,6 +1,7 @@
 """Reviews API views."""
 
 from django.db import transaction
+from django.core.cache import cache
 from django.db.models import Avg, BooleanField, Case, Count, F, Q, Value, When
 from django.shortcuts import get_object_or_404
 
@@ -15,6 +16,16 @@ from ..models import AdminActivityLog, Cars, FileUploadModel, ReviewHelpful, Rev
 from ..pagination import AdminReviewPagination, ReviewPagination
 from ..serializers import AdminReviewSerializer, ReviewSerializer
 from ..utils.notifications import create_admin_notifications
+from ..utils.response_cache import (
+    PUBLIC_RESPONSE_CACHE_TTL,
+    invalidate_public_review_responses,
+    public_review_cache_key,
+)
+
+
+def _cached_review_response(cache_key, response):
+    cache.set(cache_key, response.data, timeout=PUBLIC_RESPONSE_CACHE_TTL)
+    return response
 
 
 def delete_review_uploads_from_storage(urls):
@@ -59,6 +70,11 @@ class ReviewListView(ListAPIView):
         return queryset
 
     def list(self, request, *args, **kwargs):
+        cache_key = public_review_cache_key("all", request)
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         # Statistics based only on approved reviews
         stats_queryset = Reviews.objects.filter(
             status="approved"
@@ -88,7 +104,7 @@ class ReviewListView(ListAPIView):
             response.data["rating_breakdown"] = rating_breakdown
             response.data["total_reviews"] = total_reviews
 
-            return response
+            return _cached_review_response(cache_key, response)
 
 
 class CarReviewListView(ListAPIView):
@@ -135,6 +151,14 @@ class CarReviewListView(ListAPIView):
         return queryset
 
     def list(self, request, *args, **kwargs):
+        cache_key = public_review_cache_key(
+            f"car-{self.kwargs['car_reference']}",
+            request,
+        )
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         all_reviews = Reviews.objects.filter(
             car__car_reference=self.kwargs["car_reference"],
             status="approved"
@@ -182,11 +206,11 @@ class CarReviewListView(ListAPIView):
             response.data["avg_rating"] = round(avg_rating, 1)
             response.data["rating_breakdown"] = breakdown
 
-            return response
+            return _cached_review_response(cache_key, response)
 
         serializer = self.get_serializer(queryset, many=True)
 
-        return Response({
+        response = Response({
             "results": serializer.data,
             "my_review": (
                 self.get_serializer(my_review).data
@@ -197,6 +221,7 @@ class CarReviewListView(ListAPIView):
             "avg_rating": round(avg_rating, 1),
             "rating_breakdown": breakdown,
         })
+        return _cached_review_response(cache_key, response)
 
 
 class FeaturedReviewsView(ListAPIView):
@@ -213,6 +238,11 @@ class FeaturedReviewsView(ListAPIView):
         )
 
     def list(self, request, *args, **kwargs):
+        cache_key = public_review_cache_key("featured", request)
+        cached_response = cache.get(cache_key)
+        if cached_response is not None:
+            return Response(cached_response)
+
         stats_queryset = Reviews.objects.filter(status="approved")
         queryset = self.get_queryset()
 
@@ -237,16 +267,17 @@ class FeaturedReviewsView(ListAPIView):
             response.data["rating_breakdown"] = rating_breakdown
             response.data["total_reviews"] = total_reviews
 
-            return response
+            return _cached_review_response(cache_key, response)
 
         serializer = self.get_serializer(queryset, many=True)
 
-        return Response({
+        response = Response({
             "results": serializer.data,
             "avg_rating": round(avg_rating, 1),
             "rating_breakdown": rating_breakdown,
             "total_reviews": total_reviews,
         })
+        return _cached_review_response(cache_key, response)
 
 
 class CreateReviewView(APIView):
@@ -276,6 +307,7 @@ class CreateReviewView(APIView):
             text=text,
             images=images,
         )
+        invalidate_public_review_responses()
 
         transaction.on_commit(
             lambda: create_admin_notifications(
@@ -369,6 +401,7 @@ class UpdateReviewView(APIView):
 
         review.save()
         delete_review_uploads_from_storage(deleted_images)
+        transaction.on_commit(invalidate_public_review_responses)
 
         return Response(
             {
@@ -398,6 +431,7 @@ class DeleteReviewView(APIView):
 
         delete_review_uploads_from_storage(review.images or [])
         review.delete()
+        transaction.on_commit(invalidate_public_review_responses)
 
         return Response(
             {"message": "Review deleted successfully."},
@@ -484,6 +518,7 @@ class AdminReviewStatusView(APIView):
         old_status = review.status
         review.status = new_status
         review.save(update_fields=["status"])
+        transaction.on_commit(invalidate_public_review_responses)
 
         AdminActivityLog.objects.create(
             admin=request.user,
@@ -522,6 +557,7 @@ class AdminDeleteReviewView(APIView):
         delete_review_uploads_from_storage(review.images or [])
         review_reference = review.review_reference
         review.delete()
+        transaction.on_commit(invalidate_public_review_responses)
 
         AdminActivityLog.objects.create(
             admin=request.user,
@@ -566,6 +602,7 @@ def toggle_helpful(request, review_reference):
             helpful = False
 
     review.refresh_from_db(fields=["helpful_count"])
+    invalidate_public_review_responses()
 
     return Response({
         "helpful": helpful,
